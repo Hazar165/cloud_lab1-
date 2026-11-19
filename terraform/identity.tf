@@ -11,7 +11,7 @@ resource "azuread_application_federated_identity_credential" "github" {
   display_name   = "github-main"
   audiences      = ["api://AzureADTokenExchange"]
   issuer         = "https://token.actions.githubusercontent.com"
-  subject        = "repo:${var.github_repo}:ref:refs/heads/main"
+  subject        = "repo:Hazar165@150966394/cloud_lab1-@1407074410:ref:refs/heads/main"
 }
 
 resource "azurerm_role_assignment" "github_contributor" {
