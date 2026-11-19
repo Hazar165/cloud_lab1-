@@ -4,11 +4,8 @@ resource "azurerm_network_security_group" "db" {
   resource_group_name = azurerm_resource_group.main.name
   tags                = local.tags
 
-  # PostgreSQL Flexible Server не приймає NSG-правила з Application Security Group.
-  # Джерело — підмережа застосунку, а не довільний діапазон адрес.
   security_rule {
     name                       = "postgres-from-apps"
-    description                = "PostgreSQL only from the Container Apps subnet"
     priority                   = 100
     direction                  = "Inbound"
     access                     = "Allow"
@@ -21,7 +18,6 @@ resource "azurerm_network_security_group" "db" {
 
   security_rule {
     name                       = "postgres-within-db-subnet"
-    description                = "Flexible Server needs TCP 5432 inside its own subnet"
     priority                   = 110
     direction                  = "Inbound"
     access                     = "Allow"
@@ -34,7 +30,6 @@ resource "azurerm_network_security_group" "db" {
 
   security_rule {
     name                       = "deny-other-postgres"
-    description                = "Block PostgreSQL from every other source"
     priority                   = 120
     direction                  = "Inbound"
     access                     = "Deny"
@@ -47,7 +42,6 @@ resource "azurerm_network_security_group" "db" {
 
   security_rule {
     name                       = "storage-outbound"
-    description                = "Flexible Server archives logs to Azure Storage"
     priority                   = 100
     direction                  = "Outbound"
     access                     = "Allow"

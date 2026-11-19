@@ -26,6 +26,40 @@ resource "azurerm_container_app_environment" "main" {
   }
 }
 
+resource "azurerm_container_app" "redis" {
+  name                         = "${local.name}-redis"
+  container_app_environment_id = azurerm_container_app_environment.main.id
+  resource_group_name          = azurerm_resource_group.main.name
+  revision_mode                = "Single"
+  tags                         = local.tags
+
+  template {
+    min_replicas                     = 1
+    max_replicas                     = 1
+    termination_grace_period_seconds = 15
+
+    container {
+      name   = "redis"
+      image  = "docker.io/library/redis:7-alpine"
+      cpu    = 0.25
+      memory = "0.5Gi"
+      args   = ["--appendonly", "no"]
+    }
+  }
+
+  ingress {
+    external_enabled = false
+    target_port      = 6379
+    exposed_port     = 6379
+    transport        = "tcp"
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+}
+
 resource "azurerm_container_app" "api" {
   name                         = "${local.name}-api"
   container_app_environment_id = azurerm_container_app_environment.main.id
@@ -59,8 +93,25 @@ resource "azurerm_container_app" "api" {
   }
 
   template {
-    min_replicas = 1
-    max_replicas = 1
+    min_replicas                     = 1
+    max_replicas                     = 3
+    cooldown_period_in_seconds       = 300
+    polling_interval_in_seconds      = 30
+    termination_grace_period_seconds = 30
+
+    http_scale_rule {
+      name                = "http-concurrency"
+      concurrent_requests = "10"
+    }
+
+    custom_scale_rule {
+      name             = "cpu"
+      custom_rule_type = "cpu"
+      metadata = {
+        type  = "Utilization"
+        value = "60"
+      }
+    }
 
     container {
       name   = "api"
@@ -100,6 +151,22 @@ resource "azurerm_container_app" "api" {
         name        = "JWT_SECRET"
         secret_name = "jwt-secret"
       }
+      env {
+        name  = "REDIS_HOST"
+        value = azurerm_container_app.redis.ingress[0].fqdn
+      }
+      env {
+        name  = "REDIS_PORT"
+        value = "6379"
+      }
+      env {
+        name  = "CACHE_ENABLED"
+        value = var.cache_enabled ? "true" : "false"
+      }
+      env {
+        name  = "CACHE_TTL_SECONDS"
+        value = tostring(var.cache_ttl_seconds)
+      }
     }
   }
 
@@ -125,5 +192,6 @@ resource "azurerm_container_app" "api" {
   depends_on = [
     azurerm_role_assignment.app_acr_pull,
     azurerm_postgresql_flexible_server_database.main,
+    azurerm_container_app.redis,
   ]
 }

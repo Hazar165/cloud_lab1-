@@ -4,3 +4,4 @@ terraform.tfvars
 *.tfstate.*
 __pycache__/
 .DS_Store
+loadtest/*.json

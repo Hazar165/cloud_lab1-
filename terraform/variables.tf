@@ -1,13 +1,11 @@
 variable "location" {
-  description = "Регіон Azure"
-  type        = string
-  default     = "francecentral"
+  type    = string
+  default = "swedencentral"
 }
 
 variable "db_password" {
-  description = "Пароль адміністратора PostgreSQL. Щонайменше 8 символів, великі й малі літери та цифра."
-  type        = string
-  sensitive   = true
+  type      = string
+  sensitive = true
 
   validation {
     condition     = length(var.db_password) >= 8 && length(regexall("[/@\" ]", var.db_password)) == 0
@@ -16,8 +14,7 @@ variable "db_password" {
 }
 
 variable "github_repo" {
-  description = "Репозиторій GitHub у форматі owner/name, якому дозволено деплой"
-  type        = string
+  type = string
 
   validation {
     condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repo))
@@ -26,20 +23,17 @@ variable "github_repo" {
 }
 
 variable "alert_email" {
-  description = "Email для сповіщень Azure Monitor"
-  type        = string
+  type = string
 }
 
 variable "api_username" {
-  description = "Користувач, який отримує JWT"
-  type        = string
-  default     = "lab1"
+  type    = string
+  default = "lab1"
 }
 
 variable "api_password" {
-  description = "Пароль користувача API"
-  type        = string
-  sensitive   = true
+  type      = string
+  sensitive = true
 
   validation {
     condition     = length(var.api_password) >= 8
@@ -47,10 +41,24 @@ variable "api_password" {
   }
 }
 
+variable "cache_enabled" {
+  type    = bool
+  default = true
+}
+
+variable "cache_ttl_seconds" {
+  type    = number
+  default = 45
+
+  validation {
+    condition     = var.cache_ttl_seconds >= 30 && var.cache_ttl_seconds <= 60
+    error_message = "cache_ttl_seconds має бути в межах 30–60 секунд."
+  }
+}
+
 variable "jwt_secret" {
-  description = "Секрет підпису JWT. Не комітити."
-  type        = string
-  sensitive   = true
+  type      = string
+  sensitive = true
 
   validation {
     condition     = length(var.jwt_secret) >= 16

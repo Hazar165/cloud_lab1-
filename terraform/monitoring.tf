@@ -20,11 +20,34 @@ resource "azurerm_monitor_action_group" "email" {
   tags = local.tags
 }
 
+resource "azurerm_monitor_metric_alert" "max_replicas" {
+  name                = "${local.name}-max-replicas"
+  resource_group_name = azurerm_resource_group.main.name
+  scopes              = [azurerm_container_app.api.id]
+  severity            = 2
+  frequency           = "PT1M"
+  window_size         = "PT5M"
+  auto_mitigate       = true
+
+  criteria {
+    metric_namespace = "Microsoft.App/containerApps"
+    metric_name      = "Replicas"
+    aggregation      = "Average"
+    operator         = "GreaterThanOrEqual"
+    threshold        = 3
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.email.id
+  }
+
+  tags = local.tags
+}
+
 resource "azurerm_monitor_metric_alert" "unhealthy_hosts" {
   name                = "${local.name}-unhealthy-hosts"
   resource_group_name = azurerm_resource_group.main.name
   scopes              = [azurerm_application_gateway.main.id]
-  description         = "Application Gateway has unhealthy backends"
   severity            = 2
   frequency           = "PT1M"
   window_size         = "PT5M"

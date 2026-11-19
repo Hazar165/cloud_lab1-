@@ -1,34 +1,14 @@
 locals {
   dashboard_tiles = [
     {
-      title       = "Requests"
-      resource_id = azurerm_application_gateway.main.id
-      namespace   = "microsoft.network/applicationgateways"
-      metric      = "TotalRequests"
-      aggregation = 1
-      filter      = ""
-      x           = 0
-      y           = 0
-    },
-    {
-      title       = "5xx responses"
-      resource_id = azurerm_application_gateway.main.id
-      namespace   = "microsoft.network/applicationgateways"
-      metric      = "ResponseStatus"
-      aggregation = 1
-      filter      = "HttpStatusGroup eq '5xx'"
-      x           = 6
-      y           = 0
-    },
-    {
-      title       = "Latency"
-      resource_id = azurerm_application_gateway.main.id
-      namespace   = "microsoft.network/applicationgateways"
-      metric      = "ApplicationGatewayTotalTime"
+      title       = "Replicas (actual)"
+      resource_id = azurerm_container_app.api.id
+      namespace   = "microsoft.app/containerapps"
+      metric      = "Replicas"
       aggregation = 4
       filter      = ""
       x           = 0
-      y           = 4
+      y           = 0
     },
     {
       title       = "CPU"
@@ -38,15 +18,35 @@ locals {
       aggregation = 4
       filter      = ""
       x           = 6
+      y           = 0
+    },
+    {
+      title       = "Requests per minute"
+      resource_id = azurerm_container_app.api.id
+      namespace   = "microsoft.app/containerapps"
+      metric      = "Requests"
+      aggregation = 1
+      filter      = ""
+      x           = 0
       y           = 4
     },
     {
-      title       = "Memory"
+      title       = "Latency p95 / response time"
       resource_id = azurerm_container_app.api.id
       namespace   = "microsoft.app/containerapps"
-      metric      = "MemoryPercentage"
+      metric      = "ResponseTime"
       aggregation = 4
       filter      = ""
+      x           = 6
+      y           = 4
+    },
+    {
+      title       = "5xx responses"
+      resource_id = azurerm_container_app.api.id
+      namespace   = "microsoft.app/containerapps"
+      metric      = "Requests"
+      aggregation = 1
+      filter      = "statusCodeCategory eq '5xx'"
       x           = 0
       y           = 8
     },
@@ -80,7 +80,7 @@ resource "azurerm_portal_dashboard" "main" {
                   value = {
                     chart = {
                       title    = tile.title
-                      timespan = { relative = { duration = 86400000 } }
+                      timespan = { relative = { duration = 3600000 } }
                       visualization = {
                         chartType = 2
                         legendVisualization = {

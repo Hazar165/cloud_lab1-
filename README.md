@@ -1,6 +1,8 @@
-# Lab 1 API
+# Lab 1–2 API
 
 Невеликий REST API на FastAPI і PostgreSQL. Локально він запускається в Docker Compose, у хмарі — в Azure: Container Apps за Application Gateway, база без публічної адреси, деплой з GitHub Actions.
+
+Лабораторна 2 додає горизонтальне масштабування (1–3 репліки), Redis cache-aside для списку нотаток, панель з п’ятьма графіками, сповіщення про вихід на максимум реплік і сценарій k6.
 
 Публічна адреса: http://4.233.88.84
 
@@ -14,7 +16,10 @@
 | GET | `/db-check` | `SELECT 1` до PostgreSQL |
 | POST | `/api/token` | Перевіряє логін і повертає JWT. Тіло: `{"username":"...","password":"..."}` |
 | POST | `/api/notes` | Записує нотатку в базу. Потребує JWT |
-| GET | `/api/notes` | Повертає збережені нотатки. Потребує JWT |
+| GET | `/api/notes` | Повертає збережені нотатки (cache-aside, TTL 45 с). Потребує JWT |
+| GET | `/api/notes/{id}` | Одна нотатка за ідентифікатором. Потребує JWT |
+| GET | `/api/authors/{username}` | Кількість нотаток автора. Потребує JWT |
+| GET | `/api/cache-stats` | Влучання / промахи кешу |
 | GET | `/api/protected` | Перевіряє підпис і термін дії JWT. Без токена відповідає 401 |
 | GET | `/docs` | Swagger UI |
 
@@ -23,10 +28,12 @@
 ## Локальний запуск
 
 ```bash
-docker compose up --build
+docker compose -f docker_compose.yaml up --build
 ```
 
-API слухає `http://localhost:8000`, Postgres — порт 5432. Дані бази лежать у volume `postgres_data` і залишаються після `docker compose down`.
+API слухає `http://localhost:8000`, Postgres — порт 5432, Redis — 6379. Дані бази лежать у volume `postgres_data` і залишаються після `docker compose down`.
+
+Навантажувальний тест: див. `loadtest/README.md`. Описи політики, панелі, алертів і кешу — у `docs/`.
 
 ## Структура
 
@@ -37,4 +44,4 @@ terraform/           мережа, база, Container Apps, шлюз, моні�
 .github/workflows/   збірка образу і оновлення Container App на пуш у main
 ```
 
-Інфраструктура в групі ресурсів `lab1-rg`, регіон France Central. З інтернету відкритий лише Application Gateway. PostgreSQL приймає порт 5432 тільки з підмережі застосунку і зі своєї власної підмережі.
+Інфраструктура в групі ресурсів `lab1-rg`, регіон Sweden Central. З інтернету відкритий лише Application Gateway. PostgreSQL приймає порт 5432 тільки з підмережі застосунку і зі своєї власної підмережі.
