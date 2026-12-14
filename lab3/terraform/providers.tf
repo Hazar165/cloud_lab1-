@@ -2,28 +2,36 @@ terraform {
   required_version = ">= 1.5.0"
 
   required_providers {
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.40"
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
     }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
     }
-    archive = {
-      source  = "hashicorp/archive"
-      version = "~> 2.6"
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.3"
     }
   }
 }
 
-provider "azurerm" {
-  features {
-    resource_group {
-      prevent_deletion_if_contains_resources = false
+provider "aws" {
+  region = var.region
+
+  default_tags {
+    tags = {
+      Project   = "lab3"
+      ManagedBy = "terraform"
     }
   }
-  resource_provider_registrations = "none"
+}
+
+data "aws_caller_identity" "current" {}
+
+data "aws_availability_zones" "available" {
+  state = "available"
 }
 
 resource "random_string" "suffix" {
@@ -33,18 +41,7 @@ resource "random_string" "suffix" {
 }
 
 locals {
-  name     = "lab3"
-  location = var.location
-  suffix   = random_string.suffix.result
-
-  tags = {
-    Project   = "lab3"
-    ManagedBy = "terraform"
-  }
-}
-
-resource "azurerm_resource_group" "main" {
-  name     = "${local.name}-rg"
-  location = local.location
-  tags     = local.tags
+  name   = "lab3"
+  suffix = random_string.suffix.result
+  azs    = slice(data.aws_availability_zones.available.names, 0, 2)
 }

@@ -11,11 +11,6 @@ def env(name: str, default: str | None = None) -> str:
     return value
 
 
-def optional(name: str) -> str | None:
-    value = os.environ.get(name)
-    return value or None
-
-
 def api_key_ok(provided: str | None) -> bool:
     expected = os.environ.get("INGEST_API_KEY", "")
     if not expected or not provided:

@@ -1,10 +1,21 @@
-variable "location" {
+variable "region" {
   type    = string
-  default = "swedencentral"
+  default = "eu-north-1"
+}
+
+variable "alert_email" {
+  description = "Пошта для сповіщень бюджету. Порожньо — бюджет не створюється."
+  type        = string
+  default     = ""
+}
+
+variable "budget_limit_usd" {
+  type    = number
+  default = 10
 }
 
 variable "admin_ip" {
-  description = "Публічна IPv4 адреса для psql під час захисту. Порожньо — доступу ззовні немає."
+  description = "Публічна IPv4 для psql під час захисту. Порожньо — база недоступна з інтернету."
   type        = string
   default     = ""
 
@@ -14,26 +25,20 @@ variable "admin_ip" {
   }
 }
 
-variable "function_max_instances" {
-  description = "Стеля масштабування функцій. Разом із PG_POOL_MAX обмежує кількість з'єднань до PostgreSQL."
-  type        = number
-  default     = 10
-}
-
-variable "pg_pool_max" {
-  description = "Максимум з'єднань до PostgreSQL з одного екземпляра функцій."
-  type        = number
-  default     = 2
-}
-
 variable "max_delivery_count" {
-  description = "Скільки разів Service Bus доставляє повідомлення, перш ніж перемістити його в DLQ."
+  description = "Після скількох невдалих спроб повідомлення переходить у DLQ."
   type        = number
   default     = 3
 }
 
-variable "enable_cosmos" {
-  description = "Бонус 6: сирі дані в Cosmos DB."
-  type        = bool
-  default     = true
+variable "processor_max_concurrency" {
+  description = "Максимум одночасних екземплярів обробника черги. Обмежує кількість з'єднань до PostgreSQL."
+  type        = number
+  default     = 3
+}
+
+variable "history_max_concurrency" {
+  description = "Зарезервована конкурентність функції історії. 0 — без обмеження."
+  type        = number
+  default     = 0
 }

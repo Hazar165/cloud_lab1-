@@ -45,7 +45,7 @@
 ```bash
 docker build -t lab3-emulator .
 docker run --rm \
-  -e EMULATOR_URL="https://<function-app>.azurewebsites.net" \
+  -e EMULATOR_URL="https://<api-id>.execute-api.eu-north-1.amazonaws.com" \
   -e EMULATOR_API_KEY="<ключ>" \
   -e EMULATOR_DURATION=300 \
   lab3-emulator

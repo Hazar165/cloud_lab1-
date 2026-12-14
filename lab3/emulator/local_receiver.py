@@ -72,9 +72,9 @@ class Handler(BaseHTTPRequestHandler):
             key = f"camera/{body.get('sensor_id')}/{uuid.uuid4().hex}.png"
             return self.reply(201, {
                 "object_key": key,
-                "upload_url": f"http://localhost:{self.port}/blob/{key}?sig=local",
+                "upload_url": f"http://localhost:{self.port}/s3/{key}?X-Amz-Signature=local",
                 "method": "PUT",
-                "headers": {"x-ms-blob-type": "BlockBlob", "content-type": "image/png"},
+                "headers": {"content-type": "image/png"},
             })
 
         if self.path != "/measurements":
@@ -89,8 +89,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):
         size = len(self.read_body())
         with lock:
-            stats["blob_bytes"] += size
-            stats["blobs"] += 1
+            stats["object_bytes"] += size
+            stats["objects"] += 1
         self.send_response(201)
         self.end_headers()
 

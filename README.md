@@ -4,7 +4,7 @@
 
 Лабораторна 2 додає горизонтальне масштабування (1–3 репліки), Redis cache-aside для списку нотаток, панель з п’ятьма графіками, сповіщення про вихід на максимум реплік і сценарій k6.
 
-Лабораторна 3 (IoT-телеметрія на serverless: Azure Functions, Service Bus, PostgreSQL, Cosmos DB, Blob Storage) — у каталозі [`lab3/`](lab3/README.md), з окремим станом Terraform.
+Лабораторна 3 (IoT-телеметрія на serverless в AWS: Lambda, API Gateway, SQS, RDS PostgreSQL, DynamoDB, S3) — у каталозі [`lab3/`](lab3/README.md), з окремим станом Terraform.
 
 Публічна адреса: http://4.233.88.84
 

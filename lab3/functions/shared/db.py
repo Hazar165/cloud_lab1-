@@ -1,19 +1,17 @@
 from __future__ import annotations
 
 import logging
-import threading
 from datetime import datetime
 from typing import Any
 
+import psycopg
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
 
 from .config import env
 
 log = logging.getLogger(__name__)
 
-_pool: ConnectionPool | None = None
-_lock = threading.Lock()
+_conn: psycopg.Connection | None = None
 _schema_ready = False
 
 SCHEMA_SQL = """
@@ -45,36 +43,42 @@ CREATE INDEX IF NOT EXISTS measurements_sensor_time_idx
 """
 
 
-def pool() -> ConnectionPool:
-    global _pool
-    if _pool is None:
-        with _lock:
-            if _pool is None:
-                _pool = ConnectionPool(
-                    conninfo=env("PG_DSN"),
-                    min_size=0,
-                    max_size=int(env("PG_POOL_MAX", "2")),
-                    max_idle=120,
-                    timeout=15,
-                    kwargs={"connect_timeout": 10, "application_name": "lab3-functions"},
-                    open=True,
-                )
-    return _pool
+def connection() -> psycopg.Connection:
+    global _conn
+    if _conn is None or _conn.closed or _conn.broken:
+        _conn = psycopg.connect(
+            env("PG_DSN"),
+            autocommit=True,
+            connect_timeout=10,
+            application_name="lab3-lambda",
+        )
+    return _conn
+
+
+def reset() -> None:
+    global _conn
+    if _conn is not None:
+        try:
+            _conn.close()
+        except Exception:
+            pass
+    _conn = None
 
 
 def ensure_schema() -> None:
     global _schema_ready
     if _schema_ready:
         return
-    with pool().connection() as conn, conn.transaction():
+    conn = connection()
+    with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(3003)")
         conn.execute(SCHEMA_SQL)
     _schema_ready = True
 
 
 def previous_value(sensor_id: str, measured_at: datetime) -> float | None:
-    with pool().connection() as conn:
-        row = conn.execute(
+    with connection().cursor() as cur:
+        row = cur.execute(
             """
             SELECT normalized_value FROM measurements
             WHERE sensor_id = %s AND measured_at < %s
@@ -87,8 +91,8 @@ def previous_value(sensor_id: str, measured_at: datetime) -> float | None:
 
 
 def insert_measurement(record: dict[str, Any]) -> bool:
-    with pool().connection() as conn:
-        row = conn.execute(
+    with connection().cursor() as cur:
+        row = cur.execute(
             """
             INSERT INTO measurements (
                 event_id, sensor_id, sensor_type, value, unit,
@@ -109,9 +113,8 @@ def insert_measurement(record: dict[str, Any]) -> bool:
 
 
 def history(sensor_id: str, start: datetime, end: datetime, limit: int) -> list[dict[str, Any]]:
-    with pool().connection() as conn:
-        conn.row_factory = dict_row
-        rows = conn.execute(
+    with connection().cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
             """
             SELECT event_id, sensor_id, sensor_type, value, unit,
                    normalized_value, normalized_unit, derived_value, derived_unit,

@@ -5,52 +5,60 @@ flowchart LR
   subgraph local[Локально / Docker]
     E[Емулятор]
   end
-  subgraph azure[Azure, група lab3-rg, Sweden Central]
-    subgraph fa[Function App, Flex Consumption]
-      I[ingest<br/>HTTP POST /measurements]
-      P[process_measurement<br/>Service Bus trigger]
-      H[history<br/>HTTP GET /sensors/id/history]
-      S[create_upload_url<br/>HTTP POST /uploads]
+  subgraph aws[AWS, eu-north-1]
+    G[API Gateway HTTP API<br/>throttling 200 rps]
+    I[Lambda ingest]
+    S[Lambda uploads]
+    Q[(SQS lab3-measurements)]
+    D[(SQS DLQ)]
+    subgraph vpc[VPC 10.30.0.0/16]
+      P[Lambda process]
+      H[Lambda history]
+      PG[(RDS PostgreSQL 16<br/>db.t4g.micro)]
     end
-    Q[(Service Bus Basic<br/>queue: measurements)]
-    D[(DLQ)]
-    PG[(PostgreSQL Flexible<br/>B1ms, БД telemetry)]
-    C[(Cosmos DB serverless<br/>raw_measurements, /sensor_id)]
-    B[(Storage account<br/>camera-images)]
-    AI[Application Insights<br/>+ Log Analytics]
+    DY[(DynamoDB<br/>sensor_id + measured_at)]
+    B[(S3 camera-images)]
+    CW[CloudWatch Logs]
+    BU[AWS Budgets]
   end
-  E -->|x-api-key| I --> Q --> P
-  Q -.->|max_delivery_count = 3| D
+  E -->|x-api-key| G
+  G --> I --> Q
+  Q -->|event source mapping| P
+  Q -.->|maxReceiveCount = 3| D
   P --> PG
-  P --> C
-  P -.->|HEAD blob| B
-  E -->|x-api-key| S
-  E -->|PUT за SAS| B
+  P -->|gateway endpoint| DY
+  P -.->|gateway endpoint| B
+  G --> H
   H --> PG
-  H --> C
-  H -.->|SAS на читання| B
-  fa -.-> AI
+  H --> DY
+  G --> S
+  E -->|PUT presigned| B
 ```
 
 ## Компоненти
 
 | Компонент | Ресурс Terraform | Призначення |
 |---|---|---|
-| Емулятор | — (`emulator/`) | Генерує вимірювання 4 датчиків, надсилає їх HTTP-запитами. Єдиний не-serverless компонент. |
-| `ingest` | `azurerm_function_app_flex_consumption.main` | Перевіряє `x-api-key` і схему, присвоює `event_id`, кладе повідомлення в чергу через output binding, відповідає `202`. Не звертається до бази. |
-| Черга `measurements` | `azurerm_servicebus_queue.measurements` | Буфер між прийманням і обробкою: згладжує піки, переживає падіння бази, дає повторні спроби. |
-| DLQ | вбудована підчерга `$DeadLetterQueue` | Повідомлення, які не вдалося обробити за 3 спроби або які прострочились (TTL 1 доба). |
-| `process_measurement` | та сама Function App | Диспетчер: розгалужує обробку за `sensor_type`, пише сирий документ у Cosmos DB і оброблений рядок у PostgreSQL. Ідемпотентна. |
-| PostgreSQL | `azurerm_postgresql_flexible_server.main` | Оброблені вимірювання, запити історії за датчиком і часом. |
-| Cosmos DB | `azurerm_cosmosdb_account.main` | Сирі вимірювання, ключ розділу `/sensor_id` (бонус 6). |
-| `history` | та сама Function App | `GET /sensors/{id}/history` з PostgreSQL (`source=sql`) або Cosmos DB (`source=cosmos`). |
-| `create_upload_url` | та сама Function App | Видає SAS URL на запис одного blob (бонус 7). |
-| Blob Storage | `azurerm_storage_account.main` | Контейнер `function-deployments` — пакет коду функцій; `camera-images` — знімки камер. |
-| Application Insights | `azurerm_application_insights.main` | Журнали і метрики функцій, Live metrics під час демонстрації. |
+| Емулятор | — (`emulator/`) | Генерує вимірювання 4 датчиків і надсилає їх HTTP-запитами. Єдиний не-serverless компонент. |
+| API Gateway | `aws_apigatewayv2_api.main` | Публічна HTTPS-адреса, маршрутизація на функції, обмеження частоти запитів, журнал доступу. |
+| `ingest` | `aws_lambda_function.fn["ingest"]` | Перевіряє ключ і схему, присвоює `event_id`, кладе повідомлення в SQS, відповідає `202`. До бази не звертається. Працює поза VPC. |
+| Черга | `aws_sqs_queue.measurements` | Буфер між прийманням і обробкою: згладжує піки, переживає збої бази, повторює доставку. |
+| DLQ | `aws_sqs_queue.dlq` | Повідомлення, які не вдалося обробити за 3 спроби. Зберігаються 14 днів. |
+| `process` | `aws_lambda_function.fn["process"]` + `aws_lambda_event_source_mapping.process` | Диспетчер за `sensor_type`. Отримує пакети до 10 повідомлень, пише сирий запис у DynamoDB і оброблений — у PostgreSQL. Ідемпотентний. |
+| RDS PostgreSQL | `aws_db_instance.main` | Оброблені вимірювання, запити історії. Доступна лише з функцій у VPC (і, за бажанням, з IP адміністратора). |
+| DynamoDB | `aws_dynamodb_table.raw` | Сирі вимірювання, ключ розділу `sensor_id`, ключ сортування `measured_at` (бонус 6). |
+| `history` | `aws_lambda_function.fn["history"]` | `GET /sensors/{id}/history` з RDS (`source=sql`) або DynamoDB (`source=dynamodb`). |
+| `uploads` | `aws_lambda_function.fn["uploads"]` | Видає presigned URL на запис одного об'єкта в S3 (бонус 7). |
+| S3 | `aws_s3_bucket.images` | Приватний бакет для знімків камер, видалення через 30 днів. |
+| VPC endpoints | `aws_vpc_endpoint.s3`, `.dynamodb` | Дають функціям у VPC доступ до S3 і DynamoDB без NAT Gateway. Безкоштовні. |
+| CloudWatch Logs | `aws_cloudwatch_log_group.*` | Журнали функцій і API Gateway, зберігаються 7 днів. |
+| Budgets | `aws_budgets_budget.monthly` | Сповіщення на пошту при 50 % фактичних і 100 % прогнозованих витрат від ліміту. |
 
 ## Чому так
 
-- **Flex Consumption**, а не класичний Consumption: класичний Linux Consumption для нових застосунків Microsoft більше не розвиває; Flex — актуальний serverless-план (масштабування від нуля, оплата за виконання і GB-s, стеля `maximum_instance_count`).
-- **Service Bus Basic**, а не Event Hubs: тут потрібні семантика черги (блокування, повтори, DLQ на кожне повідомлення), а не журнал подій з розділами і зсувами. Event Hubs доречний для мільйонів подій на секунду; на 40 повідомленнях на секунду він дорожчий і складніший. Тем Basic не має — тому обрано одну функцію-диспетчер (див. [PROCESSING.md](PROCESSING.md)).
-- **Окремий стан Terraform і група ресурсів** `lab3-rg`: лабораторні 1–2 і 3 створюються і видаляються незалежно, `terraform destroy` тут не зачіпає API з лабораторної 2.
-- **Секрети** (ключ API, пароль бази, ключі Service Bus, Cosmos DB, Storage) генерує або читає Terraform і передає функціям як app settings. У репозиторії їх немає; `terraform.tfvars` і стан — у `.gitignore`.
+- **API Gateway + мінімальна Lambda-приймач**, а не пряма інтеграція API Gateway → SQS. Пряма інтеграція не вміє перевіряти поля JSON і повертати `400` з описом помилки, а завдання цього вимагає.
+- **SQS Standard**, а не SNS або Kinesis. Потрібна черга з повторами і DLQ для кожного повідомлення, а не журнал подій. Kinesis доречний для впорядкованих потоків на тисячі подій за секунду; на 40 повідомленнях за секунду він дорожчий і складніший.
+- **Обробник і `history` у VPC**, щоб база не мала відкритого в інтернет порту. До S3 і DynamoDB вони ходять через безкоштовні gateway endpoints, тому NAT Gateway (~$35 на місяць) не потрібен. `ingest` і `uploads` бази не торкаються й працюють поза VPC: так швидший холодний старт.
+- **arm64 (Graviton)**: на ~20 % дешевше за x86 за тієї ж продуктивності.
+- **Секрети** (ключ API, пароль бази) генерує Terraform (`random_password`) і передає функціям як змінні середовища. У репозиторії їх немає: `terraform.tfvars` і стан — у `.gitignore`. Строгіший варіант — SSM Parameter Store або Secrets Manager, але функціям у VPC тоді потрібен interface endpoint або NAT.
+- **Найменші права.** Кожна функція має свою IAM-роль: `ingest` може лише `sqs:SendMessage` у свою чергу, `uploads` — лише `s3:PutObject` у `camera/*` тощо.

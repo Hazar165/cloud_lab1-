@@ -183,7 +183,7 @@ class Emulator:
                 ticket = await resp.json()
             async with session.put(ticket["upload_url"], data=image, headers=ticket["headers"]) as resp:
                 if resp.status not in (200, 201):
-                    raise RuntimeError(f"PUT blob HTTP {resp.status} {(await resp.text())[:200]}")
+                    raise RuntimeError(f"PUT object HTTP {resp.status} {(await resp.text())[:200]}")
             log.info("camera %s uploaded %s (%d B)", sensor.sensor_id, ticket["object_key"], len(image))
             await self.post_measurement(session, sensor, self.body(sensor, len(image), object_key=ticket["object_key"]))
         except Exception as exc:
