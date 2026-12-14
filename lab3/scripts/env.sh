@@ -1,0 +1,6 @@
+_tf="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../terraform" && pwd)"
+export INGEST_URL="$(terraform -chdir="$_tf" output -raw ingest_url)"
+export API_KEY="$(terraform -chdir="$_tf" output -raw api_key)"
+export EMULATOR_URL="$INGEST_URL"
+export EMULATOR_API_KEY="$API_KEY"
+echo "INGEST_URL=$INGEST_URL"
